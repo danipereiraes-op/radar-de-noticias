@@ -1,0 +1,46 @@
+name: Enviar edicao ao Instapaper
+
+on:
+  push:
+    branches: [main]
+    paths: ["edicoes/*.html"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instapaper
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar a pagina e salvar o link
+        env:
+          IP_USER: ${{ secrets.INSTAPAPER_USERNAME }}
+          IP_PASS: ${{ secrets.INSTAPAPER_PASSWORD }}
+          BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$IP_USER" ] || [ -z "$IP_PASS" ]; then
+            echo "::error::Faltam INSTAPAPER_USERNAME e INSTAPAPER_PASSWORD nos segredos do repositorio."
+            exit 1
+          fi
+          arquivo=$(ls edicoes/*.html | sort | tail -n 1)
+          url="$BASE/$arquivo"
+          ok=0
+          for _ in $(seq 1 120); do
+            if curl -fsS -o /tmp/pagina.html "$url" 2>/dev/null && cmp -s /tmp/pagina.html "$arquivo"; then ok=1; break; fi
+            sleep 15
+          done
+          if [ "$ok" != 1 ]; then echo "::error::A pagina nao ficou disponivel: $url"; exit 1; fi
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' https://www.instapaper.com/api/add \
+            --data-urlencode "username=$IP_USER" \
+            --data-urlencode "password=$IP_PASS" \
+            --data-urlencode "url=$url")
+          echo "Instapaper respondeu $codigo para $url"
+          [ "$codigo" = 201 ]
