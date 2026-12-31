@@ -30,7 +30,7 @@ jobs:
             echo "::error::Faltam INSTAPAPER_USERNAME e INSTAPAPER_PASSWORD nos segredos do repositorio."
             exit 1
           fi
-          arquivo=$(ls edicoes/*.html | sort | tail -n 1)
+          arquivo=edicoes/$(ls edicoes | sed -n 's/\.html$//p' | LC_ALL=C sort | tail -n 1).html
           url="$BASE/$arquivo"
           ok=0
           for _ in $(seq 1 120); do
